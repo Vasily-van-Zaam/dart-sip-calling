@@ -1,10 +1,35 @@
+/// Single Digest challenge. Do not log, persist or cache it.
+final class SipDigestRequest {
+  const SipDigestRequest({
+    required this.method,
+    required this.uri,
+    required this.algorithm,
+    required this.realm,
+    required this.nonce,
+    required this.qop,
+    required this.nonceCount,
+    required this.clientNonce,
+  });
+  final String method,
+      uri,
+      algorithm,
+      realm,
+      nonce,
+      qop,
+      nonceCount,
+      clientNonce;
+  @override
+  String toString() => 'SipDigestRequest(redacted)';
+}
+
 /// One SIP identity. The WebSocket endpoint, registrar and authentication
 /// realm can all be different. [password] is the SIP password.
 final class SipAccount {
   SipAccount({
     required String webSocketUrl,
     required this.addressOfRecord,
-    required this.password,
+    this.password = '',
+    this.signDigest,
     String? authorizationUser,
     this.realm,
     this.expires = 300,
@@ -34,7 +59,8 @@ final class SipAccount {
     user = match[1]!;
     authority = addressOfRecord.substring(4 + user.length + 1);
     this.authorizationUser = authorizationUser ?? user;
-    if (password.isEmpty ||
+    if ((password.isEmpty == (signDigest == null)) ||
+        (signDigest != null && realm == null) ||
         expires < 1 ||
         expires > 86400 ||
         !_safe(this.authorizationUser) ||
@@ -61,7 +87,13 @@ final class SipAccount {
 
   final Uri endpoint;
   final String addressOfRecord;
+
+  /// Empty in delegated mode. Supply exactly one credential mechanism.
   final String password;
+
+  /// The server must check the caller, assigned identity, realm, method
+  /// and destination. The callback returns only the digest response hex.
+  final Future<String> Function(SipDigestRequest challenge)? signDigest;
   final String? realm;
   final int expires;
   late final String user;

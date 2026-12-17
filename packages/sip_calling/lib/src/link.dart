@@ -76,7 +76,7 @@ final class SipLink {
       ('To', to),
       ('Call-ID', id),
       ('CSeq', '$seq $method'),
-      ('User-Agent', 'DartSipCalling/0.1'),
+      ('User-Agent', 'DartSipCalling/0.2'),
       ...extra,
     ], body);
   }
@@ -86,6 +86,7 @@ final class SipLink {
   Future<Packet> request(
     Packet Function() build, {
     void Function(Packet)? onSend,
+    void Function()? onSigning,
     void Function(Packet)? onProgress,
     void Function(Packet)? onLateSuccess,
     bool Function()? allowRetry,
@@ -95,13 +96,42 @@ final class SipLink {
   }) async {
     final challenges = <int, Packet>{};
     final refreshed = <int>{};
+    Packet? previousRequest;
+    void requireCurrent() {
+      if (_closed || (challenges.isNotEmpty && !(allowRetry?.call() ?? true))) {
+        throw const SipFailure(SipError.stopped);
+      }
+    }
+
     while (true) {
-      if (_closed) throw const SipFailure(SipError.stopped);
+      final signatures = <Header>[];
+      requireCurrent();
+      if (previousRequest case final prior?) {
+        onSigning?.call();
+        for (final challenge in challenges.values) {
+          requireCurrent();
+          signatures.add(
+            await _digest
+                .authorize(challenge, prior.method, prior.uri!)
+                .timeout(
+                  deadline ?? timeout,
+                  onTimeout: () => throw const SipFailure(SipError.timeout),
+                ),
+          );
+        }
+        requireCurrent();
+      }
+      // Assign CSeq only when ready to put the request on the wire.
       final next = build();
+      if (previousRequest != null &&
+          (previousRequest.uri != next.uri ||
+              previousRequest.method != next.method)) {
+        throw const SipFailure(SipError.stopped);
+      }
+      previousRequest = next;
       final packet = Packet(next.start, [
         ...next.headers,
-        for (final challenge in challenges.values)
-          _digest.authorize(challenge, next.method, next.uri!),
+        ...signatures,
       ], next.body);
       final key = _key(packet);
       final pending = _Pending(packet, onProgress, ringingTimeout);

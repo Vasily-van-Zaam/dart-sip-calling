@@ -197,6 +197,12 @@ final class CallLeg {
           extra: const [('Content-Type', 'application/sdp')],
           body: offer,
         ),
+        // A challenged INVITE has already been ACKed. During remote
+        // signing there is no active transaction to cancel.
+        onSigning: () {
+          _invite = null;
+          _provisional = false;
+        },
         onSend: (request) {
           _invite = request;
           _provisional = false;

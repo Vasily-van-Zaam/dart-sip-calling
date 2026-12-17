@@ -67,7 +67,7 @@ final class Digest {
         current['nonce'] != old['nonce'];
   }
 
-  Header authorize(Packet challenge, String method, String uri) {
+  Future<Header> authorize(Packet challenge, String method, String uri) async {
     final proxy = challenge.code == 407;
     final params = _select(challenge);
     final algorithm = (params['algorithm'] ?? 'MD5').toUpperCase();
@@ -76,8 +76,7 @@ final class Digest {
     final user = account.authorizationUser;
     final realm = params['realm']!;
     final nonce = params['nonce']!;
-    final a1 = hash('$user:$realm:${account.password}');
-    final a2 = hash('$method:$uri');
+
     final fields = [
       'username=${_quote(user)}',
       'realm=${_quote(realm)}',
@@ -86,19 +85,46 @@ final class Digest {
       'algorithm=$algorithm',
       if (params['opaque'] case final opaque?) 'opaque=${_quote(opaque)}',
     ];
-    final String response;
+    var nc = '', cnonce = '';
     if (params.containsKey('qop')) {
       final key = (proxy, realm, nonce);
       if (_counts.length >= 16 && !_counts.containsKey(key)) {
         _counts.remove(_counts.keys.first);
       }
       final count = _counts.update(key, (n) => n + 1, ifAbsent: () => 1);
-      final nc = count.toRadixString(16).padLeft(8, '0');
-      final cnonce = token();
+      nc = count.toRadixString(16).padLeft(8, '0');
+      cnonce = token();
       fields.addAll(['qop=auth', 'nc=$nc', 'cnonce="$cnonce"']);
-      response = hash('$a1:$nonce:$nc:$cnonce:auth:$a2');
+    }
+    final String response;
+    if (account.signDigest case final signer?) {
+      try {
+        response = await signer(
+          SipDigestRequest(
+            method: method,
+            uri: uri,
+            realm: realm,
+            algorithm: algorithm,
+            nonce: nonce,
+            qop: nc.isEmpty ? '' : 'auth',
+            nonceCount: nc,
+            clientNonce: cnonce,
+          ),
+        );
+      } catch (_) {
+        // Never leak provider or delegated API error bodies.
+        throw SipFailure(SipError.authentication, status: challenge.code);
+      }
+      if (response.length != (algorithm == 'SHA-256' ? 64 : 32) ||
+          !RegExp(r'^[a-fA-F0-9]+$').hasMatch(response)) {
+        throw SipFailure(SipError.authentication, status: challenge.code);
+      }
     } else {
-      response = hash('$a1:$nonce:$a2');
+      final a1 = hash('$user:$realm:${account.password}');
+      final a2 = hash('$method:$uri');
+      response = nc.isEmpty
+          ? hash('$a1:$nonce:$a2')
+          : hash('$a1:$nonce:$nc:$cnonce:auth:$a2');
     }
     fields.add('response="$response"');
     return (

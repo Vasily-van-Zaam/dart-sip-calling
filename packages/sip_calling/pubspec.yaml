@@ -1,6 +1,6 @@
 name: sip_calling
 description: Headless audio calls over SIP WebSocket with a pluggable media session.
-version: 0.1.0
+version: 0.2.0
 publish_to: none
 environment:
   sdk: '>=3.8.0 <4.0.0'

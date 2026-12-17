@@ -105,26 +105,29 @@ void main() {
     ]);
   });
 
-  test('legacy 401 with no qop uses registrar URI and requested realm', () {
-    final a = account();
-    final digest = Digest(a);
-    final header = digest.authorize(
-      challenge('Digest realm="voice", nonce="sample"'),
-      'REGISTER',
-      a.registrar,
-    );
-    expect(header.$1, 'Authorization');
-    String h(String s) => md5.convert(utf8.encode(s)).toString();
-    final a1 = h('0004:voice:not-a-secret');
-    final a2 = h('REGISTER:sip:reg.example.test:5060');
-    expect(header.$2, contains('response="${h('$a1:sample:$a2')}"'));
-    expect(header.$2, isNot(contains('qop=')));
-    expect(header.$2, isNot(contains(a.password)));
-  });
+  test(
+    'legacy 401 with no qop uses registrar URI and requested realm',
+    () async {
+      final a = account();
+      final digest = Digest(a);
+      final header = await digest.authorize(
+        challenge('Digest realm="voice", nonce="sample"'),
+        'REGISTER',
+        a.registrar,
+      );
+      expect(header.$1, 'Authorization');
+      String h(String s) => md5.convert(utf8.encode(s)).toString();
+      final a1 = h('0004:voice:not-a-secret');
+      final a2 = h('REGISTER:sip:reg.example.test:5060');
+      expect(header.$2, contains('response="${h('$a1:sample:$a2')}"'));
+      expect(header.$2, isNot(contains('qop=')));
+      expect(header.$2, isNot(contains(a.password)));
+    },
+  );
 
   test(
     'proxy challenge chooses SHA-256, handles escaped opaque and nonce count',
-    () {
+    () async {
       final a = account();
       final digest = Digest(a);
       final q = challenge('Digest realm="voice", nonce="a"', code: 407);
@@ -132,7 +135,11 @@ void main() {
         'Proxy-Authenticate',
         r'Digest realm="voice", nonce="b", algorithm=SHA-256, qop="auth,auth-int", opaque="a,\"b"',
       ));
-      final (name, value) = digest.authorize(q, 'INVITE', a.target('002'));
+      final (name, value) = await digest.authorize(
+        q,
+        'INVITE',
+        a.target('002'),
+      );
       expect(name, 'Proxy-Authorization');
       expect(value, contains('algorithm=SHA-256'));
       expect(value, contains('nc=00000001'));
@@ -146,7 +153,7 @@ void main() {
         contains('response="${h('$a1:b:00000001:$cnonce:auth:$a2')}"'),
       );
       expect(
-        digest.authorize(q, 'BYE', a.target('004')).$2,
+        (await digest.authorize(q, 'BYE', a.target('004'))).$2,
         contains('nc=00000002'),
       );
     },
@@ -154,7 +161,7 @@ void main() {
 
   test(
     'malformed challenges, unexpected realms and unsupported qop fail closed',
-    () {
+    () async {
       final a = account(realm: 'voice');
       for (final value in [
         'Basic realm="voice"',
@@ -164,8 +171,8 @@ void main() {
         'Digest realm="voice",nonce="a",algorithm=Unknown',
         'Digest realm="voice",realm="duplicate",nonce="a"',
       ]) {
-        expect(
-          () => Digest(a).authorize(challenge(value), 'REGISTER', a.registrar),
+        await expectLater(
+          Digest(a).authorize(challenge(value), 'REGISTER', a.registrar),
           throwsA(
             isA<SipFailure>().having(
               (e) => e.kind,
