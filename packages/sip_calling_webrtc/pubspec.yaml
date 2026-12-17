@@ -1,0 +1,19 @@
+name: sip_calling_webrtc
+description: Flutter WebRTC audio sessions for sip_calling.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: '>=3.8.0 <4.0.0'
+  flutter: '>=3.32.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_webrtc: 1.6.1
+  sip_calling:
+    path: ../sip_calling
+  dart_webrtc: ^1.8.0
+  web: ^1.1.1
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

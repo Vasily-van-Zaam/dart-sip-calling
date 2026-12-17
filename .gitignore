@@ -1,0 +1,14 @@
+.dart_tool/
+build/
+coverage/
+.flutter-plugins*
+.idea/
+.DS_Store
+.env
+.env.*
+*.log
+*.key
+*.pem
+*.har
+*.pcap*
+pubspec_overrides.yaml
